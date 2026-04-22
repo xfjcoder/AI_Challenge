@@ -1,2 +1,2 @@
-# AI_Challenge
-ntrinsic, in cooperation with Open Robotics, Google Deepmind and NVIDIA have teamed up for the AI for Industry Challenge, a global competition to solve one of robotics’ toughest hurdles: dexterous manipulation.
+# AI_for_Industry_Challenge
+Intrinsic, in cooperation with Open Robotics, Google Deepmind and NVIDIA have teamed up for the AI for Industry Challenge, a global competition to solve one of robotics’ toughest hurdles: dexterous manipulation. They are inviting robotists, developers and engineers to use our latest AI tools and open source platforms to tackle real-world electronics assembly tasks. With a $180K prize pool and the chance to deploy your models in physical workcells, this is your opportunity to bridge the gap between code and the factory floor. No electronics expertise is required—just a passion for Python, ROS, or RL.
