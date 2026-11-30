@@ -39,7 +39,7 @@ class VisionPolicy(Policy):
         
         # 2. YOLO SETUP (Class-Agnostic)
         self.bridge = CvBridge()
-        self.model_path = "/home/cstu/ws_aic/src/aic/aic_example_policies/aic_example_policies/ros/best.pt"
+        self.model_path = os.environ.get("AIC_YOLO_WEIGHTS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "best.pt"))
         try:
             self.model = YOLO(self.model_path)
         except:

@@ -24,7 +24,7 @@ class YoloPolicy(Policy):
         
         # 1. LOAD TRAINED WEIGHTS
         # Using the absolute path to your best-performing weights
-        self.model_path = "/home/cstu/ws_aic/src/aic/aic_example_policies/aic_example_policies/ros/best.pt"
+        self.model_path = os.environ.get("AIC_YOLO_WEIGHTS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "best.pt"))
         self.model = YOLO(self.model_path)
         
         # Control Variables for cable flex compensation

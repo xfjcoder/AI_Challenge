@@ -1,0 +1,11 @@
+
+# Python / build artifacts
+__pycache__/
+*.pyc
+*.bak
+
+# Model weights and captured data (kept on disk, not in git)
+*.pt
+aic_example_policies/aic_example_policies/ros/yolo11n/
+debug_*.png
+datasets/
