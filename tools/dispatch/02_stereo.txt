@@ -1,0 +1,3 @@
+# name | config dir | ground_truth | policy | extra env
+# Left/right wrist camera images with ground-truth labels (12 new layouts, seed 61) to test tip triangulation offline. ~75 min.
+stereo_cap2 | datasets/configs_stereo2 | true | StereoCapturePolicy

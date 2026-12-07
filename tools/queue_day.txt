@@ -1,0 +1,15 @@
+# name | config dir | ground_truth | policy | extra env for the model (optional)
+# ~70 min per stage, ground truth off. A,B: start scan (tool turns about the vertical axis). C-F: SC contact variants on set b.
+# baselines on set b: nogt_bias_b 211.5, bias_b_repeat 195.8 (noise about +-8, SC mean without zeros 39-43, SC full 0/8)
+# A start scan on set c (bias_c: 170.1, 3 not found; scan2_c: 174.8, 4 not found)
+yawsweep_c        | datasets/configs_single_c | false | VisionSearchPolicy
+# B start scan on set b
+yawsweep_b        | datasets/configs_single_b | false | VisionSearchPolicy
+# C light press (3 mm instead of 8): less friction on the port face, plug may settle by itself
+press3_b          | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_PRESS_MM=3
+# D stiffer lateral following (1000 instead of 500): the plug really goes where the spiral says
+kxy1000_b         | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_KXY=1000
+# E no yaw wiggle (heading error is ~1 deg, wiggle is 5 deg)
+yaw0_b            | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_YAW_DEG=0
+# F light press + no wiggle + finer spiral pitch
+press3_yaw0_b     | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_PRESS_MM=3 AIC_SEARCH_YAW_DEG=0 AIC_SEARCH_PITCH_MM=0.4

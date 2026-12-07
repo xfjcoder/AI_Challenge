@@ -1,0 +1,4 @@
+# name | config dir | ground_truth | policy | extra env
+# Same as the set b default, plus tip pixel log (jump = plug moved in gripper). Two runs to see more SC trials.
+tiplog_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1
+tiplog_c | datasets/configs_single_c | false | VisionSearchPolicy | AIC_TIP_LOG=1

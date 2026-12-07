@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# Force/torque + true tip pose in the port frame during contact (FTLOG lines in cfg_*.model.log). Vision drives, GT only logged. 24 SC + 48 SFP trials.
+ft_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_FT_LOG=1
+ft_c | datasets/configs_single_c | true | VisionSearchPolicy | AIC_FT_LOG=1
+ft_d | datasets/configs_single_d | true | VisionSearchPolicy | AIC_FT_LOG=1

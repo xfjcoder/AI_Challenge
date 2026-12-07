@@ -1,0 +1,12 @@
+# name | config dir | ground_truth | policy | extra env
+# Question: does the SC plug insert with a plain push (teacher style) or a harder press? SFP unchanged (spiral, press 8).
+# Baselines: SC full 0/8 (set b), SC mean 37-45.
+# A no search for SC: stall detection off, plain descent to -15 mm like the teacher
+nosearch_sc_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_BUDGET_SEC_SC=0
+nosearch_sc_c | datasets/configs_single_c | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_BUDGET_SEC_SC=0
+# B harder press for SC: 18 mm (about 9 N), back off above 16 N
+press18_sc_b  | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_PRESS_MM_SC=18 AIC_SEARCH_FORCE_LIMIT_N_SC=16
+press18_sc_c  | datasets/configs_single_c | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_PRESS_MM_SC=18 AIC_SEARCH_FORCE_LIMIT_N_SC=16
+# repeats on set b to see the noise
+nosearch_sc_b2 | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_BUDGET_SEC_SC=0
+press18_sc_b2  | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_PRESS_MM_SC=18 AIC_SEARCH_FORCE_LIMIT_N_SC=16

@@ -1,0 +1,4 @@
+# name | config dir | ground_truth | policy | extra env
+# Rerun of stereo_c and stereo_d (the first attempt desynchronised sim and host); stereo_b of 07 is valid.
+stereo_c | datasets/configs_single_c | false | VisionSearchPolicy | AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+stereo_d | datasets/configs_single_d | false | VisionSearchPolicy | AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

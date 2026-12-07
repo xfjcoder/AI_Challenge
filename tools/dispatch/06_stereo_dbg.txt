@@ -1,0 +1,3 @@
+# name | config dir | ground_truth | policy | extra env
+# Quick check of the stereo tip (3 configs, GT only for the debug comparison): log lines "stereo tip frames N, shift ..." and "DEBUG vs GT ... tip-in-gripper error".
+stereo_dbg | datasets/configs_dbg | true | VisionSearchPolicy | AIC_VISION_DEBUG_GT=1 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

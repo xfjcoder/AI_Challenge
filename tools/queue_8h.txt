@@ -1,0 +1,17 @@
+# name | config dir | ground_truth | policy | extra env
+# ~70 min per stage, ground truth off, ~7 h. All stages log the tip pixel (AIC_TIP_LOG=1) to see whether the SC plug moves in the gripper.
+# New SC search mode "swing" (winner's SC strategy was a lateral swing): back-and-forth across the port along the port link y axis
+# (the two ferrules lie along it), amplitude AMP mm at HZ, plus a slow 20 s perpendicular drift of PERP mm. SFP keeps the spiral.
+# Baselines on set b (spiral): SC full 0/8, SC mean 37-45; set c: SC mean 41.
+# A default swing, set b
+swing_b          | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_MODE_SC=swing
+# B same on set c
+swing_c          | datasets/configs_single_c | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_MODE_SC=swing
+# C swing along the port link x axis instead (direction check)
+swing_dir0_b     | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_MODE_SC=swing AIC_SWING_DIR_DEG=0
+# D wider and slower swing
+swing_wide_b     | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_MODE_SC=swing AIC_SWING_AMP_MM=5 AIC_SWING_HZ=0.3 AIC_SWING_PERP_MM=2.5
+# E swing with a wrist that may rotate freely (krot 2 had the best SC mean before)
+swing_krot2_b    | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_MODE_SC=swing AIC_SEARCH_KROT=2
+# F faster, smaller swing
+swing_fast_b     | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_SEARCH_MODE_SC=swing AIC_SWING_AMP_MM=2 AIC_SWING_HZ=1.0 AIC_SWING_PERP_MM=1

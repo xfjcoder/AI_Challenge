@@ -1,0 +1,4 @@
+# name | config dir | ground_truth | policy | extra env
+# Repeats of the current best setup (no GT) to measure run-to-run noise.
+repeat_d | datasets/configs_single_d | false | VisionSearchPolicy
+repeat_b | datasets/configs_single_b | false | VisionSearchPolicy

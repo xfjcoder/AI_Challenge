@@ -1,0 +1,326 @@
+"""QualPolicy plus a contact search: when the plug stops on the port face, hold a light press and
+move it in an outward spiral until it drops in, then finish the descent.
+
+Signals used by the search itself need no ground truth: the gripper pose (robot TF) and the
+commanded pose. The port pose and plug tip still come from the same TF frames as in QualPolicy.
+
+Stall (plug blocked): over STALL_WINDOW_SEC the command went down by STALL_CMD_DROP or more but
+the gripper by less than STALL_TCP_DROP, the gripper is STALL_MIN_LAG above the command (rules out
+the start of the descent, where the arm has not caught up yet), and the tip is above the seated
+height.
+Drop (found the hole): the gripper falls DROP_DEPTH below where it was blocked.
+
+Tunables (env, for sim experiments): AIC_SEARCH_PRESS_MM (how far below the blocked height the
+command is held), AIC_SEARCH_KXY (lateral stiffness while searching), AIC_SEARCH_RADIUS_MM,
+AIC_SEARCH_PITCH_MM, AIC_SEARCH_SPEED_MMS, AIC_SEARCH_BUDGET_SEC, AIC_SEARCH_FORCE_LIMIT_N, AIC_SEARCH_YAW_DEG (yaw
+wiggle amplitude, 0 = off).
+
+If the trial directory is known (recording subclasses), every control step is written to
+<trial dir>/control.csv for tuning.
+"""
+
+import collections
+import math
+import os
+
+from tf2_ros import TransformException
+from rclpy.time import Time
+from transforms3d._gohlketransforms import quaternion_multiply
+from geometry_msgs.msg import Quaternion
+
+from aic_example_policies.ros.QualPolicy import QualPolicy
+
+Z_START, Z_END, Z_STEP, DT = 0.20, -0.015, 0.0005, 0.05
+STIFF_DESCENT = [100.0, 100.0, 150.0, 50.0, 50.0, 50.0]
+STALL_WINDOW_SEC = 1.0
+STALL_CMD_DROP = 0.006
+STALL_TCP_DROP = 0.0015
+STALL_MIN_LAG = 0.012  # free descent trails the command by about 5-10 mm
+DROP_DEPTH = 0.002
+RESUME_LEAD = 0.008  # after a drop, restart the command this far below the tip
+# Search only while the tip is this far above the port link origin. A seated plug also stalls
+# (measured: blocked SFP 45.7 mm, seated -1 mm; blocked SC 13.5 mm, seated 0 mm).
+MIN_BLOCKED_HEIGHT = {"sfp": 0.008, "sc": 0.0025}
+FORCE_LIMIT_N = 12.0  # default; back the press off above this (scoring penalises > 20 N for > 1 s)
+FORCE_BACKOFF = 0.002  # per control step while above the limit
+YAW_PERIOD_SEC = 2.0
+MAX_SEARCH_STEP_SEC = 0.2  # a slow control step must not make the spiral jump
+
+
+# a stall higher than this above the port is not contact with the port (seen: arm stuck at 25 cm, spiral in the air)
+MAX_BLOCKED_HEIGHT = 0.10
+
+
+def _raster_point(walked, half, row):
+    """Point (x, y) after walking `walked` m along the raster path and whether the path is finished.
+    Rows run along y between -half and +half, row k at x = k*row, centre row first, then +1, -1, +2, -2..."""
+    n = int(half / row + 1e-9)
+    ks = [0] + [v for k in range(1, n + 1) for v in (k, -k)]
+    pts, up = [(0.0, 0.0), (0.0, half), (0.0, -half)], False
+    for k in ks[1:]:
+        pts.append((k * row, -half if not up else half))
+        pts.append((k * row, half if not up else -half))
+        up = not up
+    for a, b in zip(pts, pts[1:]):
+        seg = math.dist(a, b)
+        if walked <= seg:
+            f = walked / seg if seg > 0 else 0.0
+            return a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), False
+        walked -= seg
+    return pts[-1][0], pts[-1][1], True
+
+
+def _env(name, default):
+    return float(os.environ.get(name, default))
+
+
+class ContactSearchPolicy(QualPolicy):
+    def __init__(self, parent_node):
+        super().__init__(parent_node)
+        self._press = 1e-3 * _env("AIC_SEARCH_PRESS_MM", 20.0)
+        self._kxy = _env("AIC_SEARCH_KXY", 200.0)
+        self._radius = 1e-3 * _env("AIC_SEARCH_RADIUS_MM", 4.0)
+        self._pitch = 1e-3 * _env("AIC_SEARCH_PITCH_MM", 0.8)
+        self._speed = 1e-3 * _env("AIC_SEARCH_SPEED_MMS", 4.0)
+        self._krot = _env("AIC_SEARCH_KROT", STIFF_DESCENT[3])  # tilt stiffness while searching: low lets the plug self-align
+        self._budget = _env("AIC_SEARCH_BUDGET_SEC", 45.0)
+        self._force_limit = _env("AIC_SEARCH_FORCE_LIMIT_N", FORCE_LIMIT_N)
+        self._base = (self._press * 1e3, self._budget, self._force_limit)
+        self._yaw_amp = math.radians(_env("AIC_SEARCH_YAW_DEG", 0.0))
+        # yaw-first: for this long after the plug stops, only sweep the yaw at the planned xy, then spiral
+        # AIC_SEARCH_MODE=raster: straight rows along base y (SC: the two ferrules lie along y), row spacing
+        # AIC_SEARCH_ROW_MM, length +-radius, centre row first; default spiral
+        self._mode = os.environ.get("AIC_SEARCH_MODE", "spiral")
+        self._row = 1e-3 * _env("AIC_SEARCH_ROW_MM", 1.0)
+        # AIC_SEARCH_MODE=swing: lateral swing across the port (along the port link y axis rotated by AIC_SWING_DIR_DEG),
+        # amplitude AIC_SWING_AMP_MM at AIC_SWING_HZ, plus a slow perpendicular drift AIC_SWING_PERP_MM (period 20 s)
+        self._swing_amp = 1e-3 * _env("AIC_SWING_AMP_MM", 3.0)
+        self._swing_hz = _env("AIC_SWING_HZ", 0.5)
+        self._swing_perp = 1e-3 * _env("AIC_SWING_PERP_MM", 1.5)
+        self._swing_dir = math.radians(_env("AIC_SWING_DIR_DEG", 90.0))
+        self._ft_log = os.environ.get("AIC_FT_LOG", "0") == "1"
+        self._ft_last = 0.0
+        self._yawfirst = _env("AIC_SEARCH_YAWFIRST_SEC", 0.0)
+        self._yaw_period = _env("AIC_SEARCH_YAW_PERIOD_SEC", YAW_PERIOD_SEC)
+        self.get_logger().info(
+            f"ContactSearchPolicy: press {self._press * 1e3:.1f} mm, kxy {self._kxy:.0f}, radius "
+            f"{self._radius * 1e3:.1f} mm, pitch {self._pitch * 1e3:.1f} mm, speed "
+            f"{self._speed * 1e3:.1f} mm/s, budget {self._budget:.0f} s, yaw {math.degrees(self._yaw_amp):.1f} deg"
+        )
+
+    def _now(self):
+        return self.time_now().nanoseconds * 1e-9
+
+    def _transforms(self, frames):
+        return [self._parent_node._tf_buffer.lookup_transform("base_link", f, Time()).transform for f in frames]
+
+    # Hooks for subclasses that replace the ground-truth port and plug poses (VisionSearchPolicy).
+    def _prepare(self, task, frames, get_observation, move_robot):
+        """Called once before the approach; False aborts the trial."""
+        return self._wait_for_tf("base_link", frames[0]) and self._wait_for_tf("base_link", frames[1])
+
+    def _tick(self, get_observation):
+        """Called every control step before the transforms are read."""
+
+    def _on_blocked(self, frames):
+        """Hook for diagnostics when the plug stops at the port face (default: nothing)."""
+
+    def _log_ft(self, get_observation, frames, searching, height, g):
+        """AIC_FT_LOG=1 (ground_truth:=true): wrench and the true tip pose in the port frame, to model.log."""
+        try:
+            w = get_observation().wrist_wrench.wrench
+            P = self._parent_node._tf_buffer.lookup_transform("base_link", frames[0], Time()).transform
+            Q = self._parent_node._tf_buffer.lookup_transform("base_link", frames[1], Time()).transform
+            import numpy as np
+            def M(t):
+                q = t.rotation
+                x, y, z, wq = q.x, q.y, q.z, q.w
+                R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * wq), 2 * (x * z + y * wq)],
+                              [2 * (x * y + z * wq), 1 - 2 * (x * x + z * z), 2 * (y * z - x * wq)],
+                              [2 * (x * z - y * wq), 2 * (y * z + x * wq), 1 - 2 * (x * x + y * y)]])
+                m = np.eye(4)
+                m[:3, :3] = R
+                m[:3, 3] = [t.translation.x, t.translation.y, t.translation.z]
+                return m
+            rel = np.linalg.inv(M(P)) @ M(Q)
+            self.get_logger().info(
+                "FTLOG %.2f %d %.4f %.2f %.2f %.2f %.3f %.3f %.3f %s" % (
+                    self._now(), searching, height, w.force.x, w.force.y, w.force.z, w.torque.x, w.torque.y, w.torque.z,
+                    " ".join("%.5f" % v for v in np.concatenate([rel[:3, 3], rel[:3, :3].reshape(-1)]))))
+        except Exception as e:
+            self.get_logger().info(f"FTLOG failed: {e}")
+
+    def _force(self, get_observation):
+        try:
+            f = get_observation().wrist_wrench.wrench.force
+            return (f.x, f.y, f.z)
+        except Exception:
+            return None
+
+    def insert_cable(self, task, get_observation, move_robot, send_feedback):
+        self.get_logger().info(f"--- Task {task.id}: CONTACT SEARCH START ---")
+        self._tip_x_error_integrator = 0.0
+        self._tip_y_error_integrator = 0.0
+        frames = [
+            f"task_board/{task.target_module_name}/{task.port_name}_link",
+            f"{task.cable_name}/{task.plug_name}_link",
+            "gripper/tcp",
+        ]
+        if not self._prepare(task, frames, get_observation, move_robot):
+            return False
+
+        send_feedback("Approaching...")
+        for t in range(100):  # identical to QualPolicy phase 1
+            try:
+                self._tick(get_observation)
+                p, tip, g = self._transforms(frames)
+                pose, _, _ = self.calc_gripper_pose(p, tip, g, Z_START, position_fraction=t / 100.0)
+                self.set_pose_target(move_robot, pose, stiffness=[100] * 6)
+            except TransformException as e:
+                self.get_logger().warn(f"approach: {e}")
+            self.sleep_for(DT)
+
+        send_feedback("Inserting...")
+        self._descend(task, frames, get_observation, move_robot)
+        self.get_logger().info(f"--- Task {task.id}: FINISHED ---")
+        send_feedback("Done!")
+        self.sleep_for(1.0)
+        return True
+
+    def _descend(self, task, frames, get_observation, move_robot):
+        min_height = MIN_BLOCKED_HEIGHT.get(task.plug_type.lower(), 0.020)
+        t = task.plug_type.upper()  # per plug type overrides, e.g. AIC_SEARCH_BUDGET_SEC_SC=0 (no search = plain descent)
+        self._press = 1e-3 * _env("AIC_SEARCH_PRESS_MM_" + t, self._base[0])
+        self._budget = _env("AIC_SEARCH_BUDGET_SEC_" + t, self._base[1])
+        self._force_limit = _env("AIC_SEARCH_FORCE_LIMIT_N_" + t, self._base[2])
+        mode = os.environ.get("AIC_SEARCH_MODE_" + task.plug_type.upper(), self._mode)  # per plug type, e.g. AIC_SEARCH_MODE_SC
+        log = self._open_log()
+        z_offset = Z_START
+        history = collections.deque()  # (time, commanded z, gripper z) while descending
+        searching = False
+        searched = False  # once true the xy integrator stays frozen, so it cannot undo the offset
+        theta, used, blocked_z, last = 0.0, 0.0, 0.0, self._now()
+        center = [0.0, 0.0]
+        offset = [0.0, 0.0]
+        force0 = self._force(get_observation)
+        try:
+            while z_offset > Z_END:
+                try:
+                    self._tick(get_observation)
+                    p, tip, g = self._transforms(frames)
+                except TransformException as e:
+                    self.get_logger().warn(f"descent: {e}")
+                    self.sleep_for(DT)
+                    continue
+                now = self._now()
+                dt, last = min(now - last, MAX_SEARCH_STEP_SEC), now
+                height = tip.translation.z - p.translation.z
+                saved = (self._tip_x_error_integrator, self._tip_y_error_integrator)
+                pose, _, _ = self.calc_gripper_pose(p, tip, g, z_offset)
+                if searched:
+                    self._tip_x_error_integrator, self._tip_y_error_integrator = saved
+
+                force = self._force(get_observation)
+                load = math.dist(force, force0) if force and force0 else 0.0
+
+                yaw = 0.0
+                if searching:
+                    used += dt
+                    if mode == "raster":
+                        walked = max(0.0, used - self._yawfirst) * self._speed
+                        dx, dy, done = _raster_point(walked, self._radius, self._row)
+                        r = self._radius + 1e-3 if done else 0.0
+                        offset = [center[0] + dx, center[1] + dy]
+                    elif mode == "swing":
+                        q = p.rotation
+                        ang = math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.y * q.y + q.z * q.z)) + self._swing_dir
+                        a = self._swing_amp * math.sin(2 * math.pi * self._swing_hz * used)
+                        b = self._swing_perp * math.sin(2 * math.pi * used / 20.0)
+                        r = 0.0
+                        offset = [center[0] + a * math.cos(ang) - b * math.sin(ang),
+                                  center[1] + a * math.sin(ang) + b * math.cos(ang)]
+                    else:
+                        r = self._pitch * theta / (2 * math.pi)
+                        # constant speed along an Archimedean spiral (after the optional yaw-only phase)
+                        if used > self._yawfirst:
+                            theta += self._speed * dt / max(r, self._pitch / 2)
+                        r = self._pitch * theta / (2 * math.pi)
+                        offset = [center[0] + r * math.cos(theta), center[1] + r * math.sin(theta)]
+                    yaw = self._yaw_amp * math.sin(2 * math.pi * used / self._yaw_period)
+                    if load > self._force_limit:
+                        z_offset += FORCE_BACKOFF
+                    if g.translation.z < blocked_z - DROP_DEPTH:
+                        self.get_logger().info(
+                            f"search: drop after {used:.1f} s at offset "
+                            f"({offset[0] * 1e3:+.2f}, {offset[1] * 1e3:+.2f}) mm"
+                        )
+                        searching = False
+                        z_offset = min(z_offset, height - RESUME_LEAD)
+                        history.clear()
+                    elif r > self._radius or used > self._budget:
+                        self.get_logger().info(f"search: gave up after {used:.1f} s, radius {r * 1e3:.1f} mm")
+                        searching = False
+                        offset = list(center)
+                        used = self._budget  # no further searches this trial
+                        history.clear()
+
+                pose.position.x += offset[0]
+                pose.position.y += offset[1]
+                if yaw:
+                    q = pose.orientation
+                    w, x, y, z = quaternion_multiply(
+                        [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)], [q.w, q.x, q.y, q.z]
+                    )
+                    pose.orientation = Quaternion(w=float(w), x=float(x), y=float(y), z=float(z))
+                stiffness = list(STIFF_DESCENT)
+                if searching:
+                    stiffness[0] = stiffness[1] = self._kxy
+                    stiffness[3] = stiffness[4] = self._krot
+                self.set_pose_target(move_robot, pose, stiffness=stiffness)
+
+                if self._ft_log and height < 0.03 and now - self._ft_last > 0.1:
+                    self._ft_last = now
+                    self._log_ft(get_observation, frames, int(searching), height, g)
+
+                if log:
+                    log.write(
+                        f"{now:.3f},{int(searching)},{z_offset:.5f},{height:.5f},"
+                        f"{pose.position.x:.5f},{pose.position.y:.5f},{pose.position.z:.5f},"
+                        f"{g.translation.x:.5f},{g.translation.y:.5f},{g.translation.z:.5f},"
+                        f"{offset[0]:.5f},{offset[1]:.5f},{load:.2f}\n"
+                    )
+
+                if not searching:
+                    history.append((now, pose.position.z, g.translation.z))
+                    # keep the newest sample that is at least one window old at the front
+                    while len(history) > 1 and now - history[1][0] >= STALL_WINDOW_SEC:
+                        history.popleft()
+                    t0, cmd0, tcp0 = history[0]
+                    if (
+                        now - t0 >= STALL_WINDOW_SEC
+                        and cmd0 - pose.position.z >= STALL_CMD_DROP
+                        and tcp0 - g.translation.z < STALL_TCP_DROP
+                        and g.translation.z - pose.position.z >= STALL_MIN_LAG
+                        and min_height < height < MAX_BLOCKED_HEIGHT
+                        and used < self._budget
+                    ):
+                        self.get_logger().info(f"search: blocked at tip height {height * 1e3:.1f} mm")
+                        self._on_blocked(frames)
+                        searching = searched = True
+                        blocked_z = g.translation.z
+                        center, theta = list(offset), 0.0
+                        z_offset = height - self._press
+                    else:
+                        z_offset -= Z_STEP
+                self.sleep_for(DT)
+        finally:
+            if log:
+                log.close()
+
+    def _open_log(self):
+        ctx = getattr(self, "_ctx", None)
+        if not ctx:
+            return None
+        f = open(os.path.join(ctx["dir"], "control.csv"), "w")
+        f.write("t,searching,z_offset,tip_height,cmd_x,cmd_y,cmd_z,tcp_x,tcp_y,tcp_z,off_x,off_y,load_n\n")
+        return f

@@ -32,7 +32,7 @@ for cfg in "$CFG_DIR"/cfg_*.yaml; do
   log="$MARK/$tag.sim.log"
   rm -f "$MARK/$tag".done "$MARK/$tag".timeout
   echo "[$(date +%T)] $tag: starting sim"
-  /entrypoint.sh ground_truth:=true start_aic_engine:=true \
+  /entrypoint.sh ground_truth:=${GT:-true} start_aic_engine:=true \
       aic_engine_config_file:="$cfg" model_discovery_timeout_seconds:=300 > "$log" 2>&1 &
   start=$SECONDS
   # the engine exits by itself after its last trial

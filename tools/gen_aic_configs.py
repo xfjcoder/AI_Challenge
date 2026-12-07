@@ -27,6 +27,7 @@ BOARD_X = (0.13, 0.19)
 BOARD_Y = (-0.22, 0.02)
 BOARD_YAW = (math.pi - 0.25, math.pi + 0.25)
 NIC_YAW_DEG = 10.0
+NO_DISTRACTORS = False  # official sample trials have a single card / SC port
 
 
 def _set_rail(tb, name, present, entity=None, translation=0.0, yaw=0.0):
@@ -59,6 +60,8 @@ def make_sfp_trial(template, rng, limits):
     target = rng.randrange(5)
     others = [r for r in range(5) if r != target]
     distractor = rng.choice(others) if rng.random() < 0.5 else None
+    if NO_DISTRACTORS:
+        distractor = None
     for r in range(5):
         if r == target or r == distractor:
             _set_rail(tb, f"nic_rail_{r}", True, f"nic_card_{r}",
@@ -79,7 +82,7 @@ def make_sc_trial(template, rng, limits):
     tb["pose"] = _board_pose(rng, tb["pose"]["z"])
     sc = limits["sc_rail"]
     target = rng.randrange(2)
-    both = rng.random() < 0.5
+    both = rng.random() < 0.5 and not NO_DISTRACTORS
     for r in range(2):
         if r == target or both:
             _set_rail(tb, f"sc_rail_{r}", True, f"sc_mount_{r}", rng.uniform(sc["min_translation"], sc["max_translation"]))
@@ -88,6 +91,16 @@ def make_sc_trial(template, rng, limits):
     _jitter_mounts(tb, rng, limits["mount_rail"])
     t["tasks"]["task_1"]["target_module_name"] = f"sc_port_{target}"
     return t
+
+
+def jitter_grasp(trial, rng, pos=0.002, ang=0.04):
+    """Vary the plug grasp within the deviations quoted in docs/qualification_phase.md."""
+    for cable in trial["scene"]["cables"].values():
+        pose = cable["pose"]
+        for k in "xyz":
+            pose["gripper_offset"][k] = round(pose["gripper_offset"][k] + rng.uniform(-pos, pos), 5)
+        for k in ("roll", "pitch", "yaw"):
+            pose[k] = round(pose[k] + rng.uniform(-ang, ang), 4)
 
 
 def _schema(d):
@@ -103,7 +116,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--no-distractors", action="store_true", help="single NIC card / SC port per trial, as in the official sample")
+    ap.add_argument("--grasp-jitter", action="store_true", help="randomize the grasp by +-2 mm, +-0.04 rad per axis")
     a = ap.parse_args()
+    global NO_DISTRACTORS
+    NO_DISTRACTORS = a.no_distractors
 
     with open(a.sample) as f:
         base = yaml.safe_load(f)
@@ -119,6 +136,9 @@ def main():
             "trial_2": make_sfp_trial(sfp_t, rng, limits),
             "trial_3": make_sc_trial(sc_t, rng, limits),
         }
+        if a.grasp_jitter:
+            for t in cfg["trials"].values():
+                jitter_grasp(t, rng)
         for name, ref in (("trial_1", sfp_t), ("trial_2", sfp_t), ("trial_3", sc_t)):
             assert _schema(cfg["trials"][name]["scene"]["task_board"]).keys() == _schema(ref["scene"]["task_board"]).keys()
             assert _schema(cfg["trials"][name]["tasks"]) == _schema(ref["tasks"])

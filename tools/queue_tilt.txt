@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# Rotation stiffness while searching (default 50): low lets a tilted plug align itself on the port face. Set b baselines: 196-229.
+krot10_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_KROT=10
+krot0_b  | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_KROT=2
+krot150_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_KROT=150

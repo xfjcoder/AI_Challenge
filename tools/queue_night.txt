@@ -1,0 +1,14 @@
+# name | config dir | ground_truth | policy | extra env for the model (optional)
+# Overnight plan, ~70 min per stage, all ground truth off. Tune on configs_single_b, validate on configs_single_c.
+# Baseline to beat: nogt_bias_b (211.5 mean, SFP 12/16, SC 0/8, SC mean 42 without the start-drop trial).
+# 1 raster search for SC only (SFP keeps the spiral)
+raster_sc_b      | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=raster
+# 2 same settings as nogt_bias_b again: run-to-run noise, needed to read every difference below
+bias_b_repeat    | datasets/configs_single_b | false | VisionSearchPolicy
+# 3 raster SC + smaller yaw wiggle (heading error p90 is 1.2 deg, the default wiggle is 5 deg)
+raster_sc_yaw2_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=raster AIC_SEARCH_YAW_DEG=2
+# 4 spiral + smaller yaw wiggle (isolates the yaw amplitude)
+yaw2_b           | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_YAW_DEG=2
+# 5,6 new layouts (seed 31): baseline and raster SC, to see whether differences hold up
+bias_c           | datasets/configs_single_c | false | VisionSearchPolicy
+raster_sc_c      | datasets/configs_single_c | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=raster

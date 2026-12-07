@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# New detector (fine-tuned on 60 new layouts, port_pose_v4.pt) on the two test sets. Baselines with the old weights, same code:
+# set b: yawsweep_b 228.8 (not found 1), swing_b 229.5; set c: yawsweep_c 200.3 (0), swing_c 193.8 (2). Noise about +-8.
+v4_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_YOLO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_v4.pt
+v4_c | datasets/configs_single_c | false | VisionSearchPolicy | AIC_TIP_LOG=1 AIC_YOLO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_v4.pt
