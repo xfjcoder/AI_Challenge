@@ -1,0 +1,3 @@
+# name | config dir | ground_truth | policy | extra env
+# Grasp-only capture for the plug tilt regressor: 30 configs x 3 plugs, arm stays at home, 10 s of frames each.
+grasp_cap | datasets/configs_grasp | true | GraspCapturePolicy

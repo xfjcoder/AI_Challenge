@@ -159,7 +159,7 @@ class DataCollectPolicy(QualPolicy):
             "max_wait": 0.0,
         }
         try:
-            return super().insert_cable(task, get_observation, move_robot, send_feedback)
+            return self._run_trial(task, get_observation, move_robot, send_feedback)
         finally:
             ctx, self._ctx = self._ctx, None  # stop queueing, then drain what is left
             end = self.time_now().nanoseconds * 1e-9 + MAX_TF_WAIT_SEC
@@ -170,3 +170,6 @@ class DataCollectPolicy(QualPolicy):
                 f"Saved {self._n} frames to {trial_dir} (dropped {ctx['dropped']}, "
                 f"unlabelled {len(ctx['pending'])}, max TF wait {ctx['max_wait']:.2f} s)"
             )
+
+    def _run_trial(self, task, get_observation, move_robot, send_feedback):
+        return super().insert_cable(task, get_observation, move_robot, send_feedback)
