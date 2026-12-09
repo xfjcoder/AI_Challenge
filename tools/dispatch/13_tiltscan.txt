@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# True tilt is what SC needs (abl_tiltonly 3/8, yawonly 0/8) and it cannot be measured to 1 deg. So scan it: after the plug is blocked,
+# step the tool tilt through a 1.5 deg grid (radius 3 deg, 21 points, 3 s each, pivot at the tip) while pressing; the drop detection ends it.
+tiltscan_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=tiltscan AIC_SEARCH_BUDGET_SEC_SC=80 AIC_TILT_STEP_SEC=3 AIC_TILT_SPACING_DEG=1.5 AIC_TILT_RADIUS_DEG=3 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+tiltscan_c | datasets/configs_single_c | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=tiltscan AIC_SEARCH_BUDGET_SEC_SC=80 AIC_TILT_STEP_SEC=3 AIC_TILT_SPACING_DEG=1.5 AIC_TILT_RADIUS_DEG=3 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

@@ -1,0 +1,6 @@
+# name | config dir | ground_truth | policy | extra env
+# Which part of the teacher's advantage matters for SC? Vision tip everywhere; true port pose (xy+yaw) / only xy / only yaw. GT is used only by the ablation.
+abl_port_gt_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=port_gt
+abl_port_gt_c | datasets/configs_single_c | true | VisionSearchPolicy | AIC_VISION_ABLATE=port_gt
+abl_port_xy_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=port_xy_gt
+abl_port_yaw_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=port_yaw_gt

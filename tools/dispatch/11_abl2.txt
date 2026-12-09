@@ -1,0 +1,7 @@
+# name | config dir | ground_truth | policy | extra env
+# Result of 09: true port alone gives SC 0/23; true tip alone 2/8; teacher (both) 6/8. Is it tip ROTATION (tilt) or tip position?
+# both_gt = pipeline check (teacher level expected); rotstereo = stereo tip position + true tip rotation, vision port;
+# rotstereo_portgt = same with the true port.
+abl_both_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=tip_gt,port_gt
+abl_rotstereo_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=tip_rot_gt AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+abl_rotstereo_portgt_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=tip_rot_gt,port_gt AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

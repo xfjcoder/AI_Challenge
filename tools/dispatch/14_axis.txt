@@ -1,0 +1,7 @@
+# name | config dir | ground_truth | policy | extra env
+# From the GT debug logs (26 SC trials, port frame at block): pitch (about port y) mean +1.71 std 1.34, roll mean -0.18 std 0.68, yaw std 1.7.
+# 1) which axis of the true tilt matters (GT, stereo tip position, vision port); 2) a constant pitch correction of the nominal plug (no GT, both signs).
+abl_tilty_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=tip_pitch_gt AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+abl_tiltx_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_VISION_ABLATE=tip_roll_gt AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+biaspitch_neg_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_PITCH_DEG=-1.7 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+biaspitch_pos_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_TIP_PITCH_DEG=1.7 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# SFP weak positions (b cfgs 1,2,4,6,7 -> 0..4): trial 2 (sfp_port_1) fails 0-45% with good port estimate. Is it plug rotation, tip position or port?
+sfpw_rot_gt | datasets/configs_sfp_weak | true | VisionSearchPolicy | AIC_VISION_ABLATE=tip_rot_gt AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+sfpw_tip_gt | datasets/configs_sfp_weak | true | VisionSearchPolicy | AIC_VISION_ABLATE=tip_gt AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+sfpw_port_gt | datasets/configs_sfp_weak | true | VisionSearchPolicy | AIC_VISION_ABLATE=port_gt AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

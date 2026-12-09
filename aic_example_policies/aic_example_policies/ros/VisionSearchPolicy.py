@@ -76,8 +76,11 @@ class VisionSearchPolicy(ContactSearchPolicy):
         sw = os.environ.get("AIC_STEREO_WEIGHTS", "")
         self._side_model = YOLO(sw) if sw else None
         self._stereo_z = os.environ.get("AIC_STEREO_Z", "0") == "1"
+        # constant correction of the nominal plug tilt: rotation of the tip about the port link y (PITCH) / x (ROLL) axis, deg
+        self._tip_pitch = math.radians(float(os.environ.get("AIC_TIP_PITCH_DEG", "0")))
+        self._tip_roll = math.radians(float(os.environ.get("AIC_TIP_ROLL_DEG", "0")))
         # experiments only (ground_truth:=true): tip_gt = true plug tip pose, tip_rot_gt = vision position + true rotation
-        self._ablate = os.environ.get("AIC_VISION_ABLATE", "")
+        self._ablate = set(x for x in os.environ.get("AIC_VISION_ABLATE", "").split(",") if x)  # comma list
         self.get_logger().info(f"VisionSearchPolicy: weights {weights}")
 
     def _lookup(self, target, source, when=None):
@@ -357,12 +360,48 @@ class VisionSearchPolicy(ContactSearchPolicy):
         port = np.eye(4)
         port[:3, :3] = vg.port_link_rotation(self._typ, heading)
         port[:3, 3] = [xy[0], xy[1], vg.Z_LINK[self._typ]]
+        if self._ablate & {"port_gt", "port_xy_gt", "port_yaw_gt"}:  # experiments only (ground_truth:=true)
+            g = to_mat(self._lookup("base_link", frames[0]))
+            if self._ablate & {"port_gt", "port_xy_gt"}:
+                port[:3, 3] = g[:3, 3]
+            if self._ablate & {"port_gt", "port_yaw_gt"}:
+                port[:3, :3] = g[:3, :3]
         tcp = self._lookup("base_link", TCP)
         tip = to_mat(tcp) @ self._tip_tcp()
+        if self._tip_pitch or self._tip_roll:
+            Rp = port[:3, :3]
+            c, s_ = math.cos(self._tip_pitch), math.sin(self._tip_pitch)
+            Ry = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]])
+            c, s_ = math.cos(self._tip_roll), math.sin(self._tip_roll)
+            Rx = np.array([[1, 0, 0], [0, c, -s_], [0, s_, c]])
+            tip[:3, :3] = Rp @ Rx @ Ry @ Rp.T @ tip[:3, :3]
         if self._ablate:
             gt = to_mat(self._lookup("base_link", frames[1]))
-            if self._ablate == "tip_gt":
+            if "tip_gt" in self._ablate:
                 tip = gt
-            elif self._ablate == "tip_rot_gt":
+            elif "tip_rot_gt" in self._ablate:
                 tip[:3, :3] = gt[:3, :3]
+            elif "tip_pos_gt" in self._ablate:  # true tip position, nominal rotation
+                tip[:3, 3] = gt[:3, 3]
+            elif "tip_z_gt" in self._ablate:  # true tip height only
+                tip[2, 3] = gt[2, 3]
+            elif self._ablate & {"tip_roll_gt", "tip_pitch_gt"}:
+                # true tilt about only the port x axis (roll) or y axis (pitch): the other tilt and the yaw stay nominal
+                Rp = port[:3, :3]
+                rel = Rp.T @ gt[:3, :3] @ tip[:3, :3].T @ Rp  # true-vs-nominal rotation error in the port frame
+                roll_e = math.atan2(rel[2, 1], rel[2, 2])
+                pitch_e = -math.asin(max(-1.0, min(1.0, rel[2, 0])))
+                if "tip_roll_gt" in self._ablate:
+                    c, s_ = math.cos(roll_e), math.sin(roll_e)
+                    C = np.array([[1, 0, 0], [0, c, -s_], [0, s_, c]])
+                else:
+                    c, s_ = math.cos(pitch_e), math.sin(pitch_e)
+                    C = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]])
+                tip[:3, :3] = Rp @ C @ Rp.T @ tip[:3, :3]
+            elif self._ablate & {"tip_yaw_gt", "tip_tilt_gt"}:
+                # split the rotation error D = R_true R_nominal^T into a yaw about base z and a remaining tilt
+                D = gt[:3, :3] @ tip[:3, :3].T
+                yaw = math.atan2(D[1, 0], D[0, 0])
+                Dz = vg.rz(yaw)
+                tip[:3, :3] = (Dz if "tip_yaw_gt" in self._ablate else Dz.T @ D) @ tip[:3, :3]
         return [to_msg(port), to_msg(tip), tcp]

@@ -1,0 +1,3 @@
+# name | config dir | ground_truth | policy | extra env
+# Repeat test: stereo tip depth (AIC_STEREO_Z=1, no GT) on the two weak SFP positions: b cfg 1 (x3) and b cfg 6 (x3).
+sfprep_stereoz | datasets/configs_sfp_worst | false | VisionSearchPolicy | AIC_STEREO_Z=1 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

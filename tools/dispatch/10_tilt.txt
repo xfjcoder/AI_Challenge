@@ -1,0 +1,6 @@
+# name | config dir | ground_truth | policy | extra env
+# SC only: angular search instead of lateral (mode dither): tool tilted about a horizontal axis. Tilt axis 0 = about the port x axis, 90 = about y.
+dither_ax0_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=dither AIC_DITHER_DEG=1.5 AIC_TILT_AXIS_DEG=0
+dither_ax90_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=dither AIC_DITHER_DEG=1.5 AIC_TILT_AXIS_DEG=90
+tilt_p2_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=dither AIC_DITHER_DEG=0.5 AIC_TILT_DEG=2 AIC_TILT_AXIS_DEG=90
+tilt_m2_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=dither AIC_DITHER_DEG=0.5 AIC_TILT_DEG=-2 AIC_TILT_AXIS_DEG=90

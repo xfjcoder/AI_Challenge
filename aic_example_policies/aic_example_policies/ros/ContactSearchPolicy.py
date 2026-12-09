@@ -98,6 +98,20 @@ class ContactSearchPolicy(QualPolicy):
         self._swing_hz = _env("AIC_SWING_HZ", 0.5)
         self._swing_perp = 1e-3 * _env("AIC_SWING_PERP_MM", 1.5)
         self._swing_dir = math.radians(_env("AIC_SWING_DIR_DEG", 90.0))
+        # AIC_SEARCH_MODE=dither: no lateral motion; tilt the tool about a horizontal axis (AIC_TILT_AXIS_DEG from the port
+        # link x axis) by AIC_TILT_DEG (constant) + AIC_DITHER_DEG * sin(2 pi AIC_DITHER_HZ t)
+        self._tilt = math.radians(_env("AIC_TILT_DEG", 0.0))
+        self._dither = math.radians(_env("AIC_DITHER_DEG", 1.5))
+        self._dither_hz = _env("AIC_DITHER_HZ", 1.0)
+        self._tilt_axis = math.radians(_env("AIC_TILT_AXIS_DEG", 90.0))
+        # AIC_SEARCH_MODE=tiltscan: hold the tip position and step the tool tilt through a grid (tilt about the port x / y
+        # axis, AIC_TILT_SPACING_DEG apart, up to AIC_TILT_RADIUS_DEG, nearest to the nominal first), AIC_TILT_STEP_SEC each;
+        # the pivot is the plug tip. The usual drop detection ends the search when the plug goes in.
+        sp, rad = _env("AIC_TILT_SPACING_DEG", 1.5), _env("AIC_TILT_RADIUS_DEG", 3.0)
+        n = int(rad / sp + 1e-6)
+        self._tilt_grid = sorted(((i * sp, j * sp) for i in range(-n, n + 1) for j in range(-n, n + 1)
+                                  if math.hypot(i, j) * sp <= rad + 1e-6), key=lambda t: (math.hypot(*t), math.atan2(t[1], t[0])))
+        self._tilt_step = _env("AIC_TILT_STEP_SEC", 3.0)
         self._ft_log = os.environ.get("AIC_FT_LOG", "0") == "1"
         self._ft_last = 0.0
         self._yawfirst = _env("AIC_SEARCH_YAWFIRST_SEC", 0.0)
@@ -224,6 +238,7 @@ class ContactSearchPolicy(QualPolicy):
                 load = math.dist(force, force0) if force and force0 else 0.0
 
                 yaw = 0.0
+                tilt_q = None
                 if searching:
                     used += dt
                     if mode == "raster":
@@ -239,6 +254,36 @@ class ContactSearchPolicy(QualPolicy):
                         r = 0.0
                         offset = [center[0] + a * math.cos(ang) - b * math.sin(ang),
                                   center[1] + a * math.sin(ang) + b * math.cos(ang)]
+                    elif mode == "tiltscan":
+                        r = 0.0
+                        q = p.rotation
+                        hd = math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.y * q.y + q.z * q.z))
+                        a, b = self._tilt_grid[min(int(used / self._tilt_step), len(self._tilt_grid) - 1)]
+                        a, b = math.radians(a), math.radians(b)
+                        # tilt vector in the port frame (a about its x axis, b about its y axis) -> base frame axis-angle
+                        ax, ay = a * math.cos(hd) - b * math.sin(hd), a * math.sin(hd) + b * math.cos(hd)
+                        th = math.hypot(ax, ay)
+                        if th > 1e-9:
+                            ux, uy = ax / th, ay / th
+                            tilt_q = [math.cos(th / 2), math.sin(th / 2) * ux, math.sin(th / 2) * uy, 0.0]
+                            lx, ly, lz = (tip.translation.x - g.translation.x, tip.translation.y - g.translation.y,
+                                          tip.translation.z - g.translation.z)
+                            # Rodrigues: rotate the lever arm tcp->tip, keep the tip where it is
+                            c, sn = math.cos(th), math.sin(th)
+                            dot = ux * lx + uy * ly
+                            rx = lx * c + (uy * lz) * sn + ux * dot * (1 - c)
+                            ry = ly * c - (ux * lz) * sn + uy * dot * (1 - c)
+                            offset = [center[0] - (rx - lx), center[1] - (ry - ly)]
+                        else:
+                            offset = list(center)
+                    elif mode == "dither":
+                        r = 0.0
+                        offset = list(center)
+                        q = p.rotation
+                        ang = math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.y * q.y + q.z * q.z)) + self._tilt_axis
+                        th = self._tilt + self._dither * math.sin(2 * math.pi * self._dither_hz * used)
+                        qt = [math.cos(th / 2), math.sin(th / 2) * math.cos(ang), math.sin(th / 2) * math.sin(ang), 0.0]
+                        tilt_q = qt
                     else:
                         r = self._pitch * theta / (2 * math.pi)
                         # constant speed along an Archimedean spiral (after the optional yaw-only phase)
@@ -271,6 +316,10 @@ class ContactSearchPolicy(QualPolicy):
                     w, x, y, z = quaternion_multiply(
                         [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)], [q.w, q.x, q.y, q.z]
                     )
+                    pose.orientation = Quaternion(w=float(w), x=float(x), y=float(y), z=float(z))
+                if tilt_q is not None:
+                    q = pose.orientation
+                    w, x, y, z = quaternion_multiply(tilt_q, [q.w, q.x, q.y, q.z])
                     pose.orientation = Quaternion(w=float(w), x=float(x), y=float(y), z=float(z))
                 stiffness = list(STIFF_DESCENT)
                 if searching:
