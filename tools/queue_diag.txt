@@ -1,5 +1,0 @@
-# name | config dir | ground_truth | policy | extra env for the model (optional)
-# 1 where does the plug stand relative to the port when it stops at the face (ground truth on, only logged)
-sc_gt_diag | datasets/configs_single   | true  | VisionSearchPolicy
-# 2 two-way scan (+12 cm, then -12 cm): set c baseline bias_c had 3 of 24 trials with the port never found
-scan2_c    | datasets/configs_single_c | false | VisionSearchPolicy

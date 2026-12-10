@@ -1,5 +1,0 @@
-# name | config dir | ground_truth | policy | extra env for the model (optional)
-# results: datasets/<name>_loop (scores, logs), datasets/<name> (recorded data). Finished stages are skipped.
-# done: nogt_single, nogt_single_b, vision_b_gt, teacher_b, abl_tip_gt, abl_tip_rot_gt, stereo_cap, nogt_scan_b
-nogt_bias_b    | datasets/configs_single_b | false | VisionSearchPolicy
-nogt_yawfirst_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_YAWFIRST_SEC=8 AIC_SEARCH_YAW_PERIOD_SEC=4

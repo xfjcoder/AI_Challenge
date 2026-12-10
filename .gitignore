@@ -9,3 +9,7 @@ __pycache__/
 aic_example_policies/aic_example_policies/ros/yolo11n/
 debug_*.png
 datasets/
+
+aic_example_policies/files.txt
+aic_model/files.txt
+tools/dispatch/STOP

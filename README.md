@@ -9,6 +9,8 @@ The **AI for Industry Challenge** is an open competition for developers and robo
 
 This repository contains the official toolkit to help participants start developing their solutions. For registration details, official rules, and FAQs, please visit the [AI for Industry Challenge event page](https://www.intrinsic.ai/events/ai-for-industry-challenge).
 
+**Our solution (ground-truth-free vision policy, results and experiments): see [SOLUTION.md](./SOLUTION.md).**
+
 ---
 
 ## Toolkit Guide

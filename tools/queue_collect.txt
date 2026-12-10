@@ -1,6 +1,0 @@
-# name | config dir | ground_truth | policy | extra env
-# Data collection for the detector (ground-truth labels, GT controller, jittered grasp): new layouts, seeds 41-43 (test sets b, c use seeds 21, 31).
-# v3a, v3b: single card / SC port as in the official sample. v3c: with distractor cards and ports (robustness). ~6 min per config, ~6.5 h total.
-collect_v3a | datasets/configs_v3a | true | DataCollectPolicy
-collect_v3b | datasets/configs_v3b | true | DataCollectPolicy
-collect_v3c | datasets/configs_v3c | true | DataCollectPolicy
