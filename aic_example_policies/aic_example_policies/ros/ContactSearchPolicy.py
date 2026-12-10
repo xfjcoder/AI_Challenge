@@ -113,6 +113,14 @@ class ContactSearchPolicy(QualPolicy):
                                   if math.hypot(i, j) * sp <= rad + 1e-6), key=lambda t: (math.hypot(*t), math.atan2(t[1], t[0])))
         self._tilt_step = _env("AIC_TILT_STEP_SEC", 3.0)
         self._ft_log = os.environ.get("AIC_FT_LOG", "0") == "1"
+        # AIC_SEARCH_MODE=feel: coordinate hill climb on the wrist wrench. Coordinates: tilt about the port x / y axis and
+        # lateral x / y of the tip. Each is probed +- (AIC_FEEL_STEP_SEC per probe, last 40% averaged); the setting with the
+        # lowest side load J = |f_xy| + AIC_FEEL_TW * |torque_xy| is kept. Steps shrink x0.75 after each full cycle.
+        self._feel_tilt = math.radians(_env("AIC_FEEL_TILT_DEG", 0.6))
+        self._feel_xy = 1e-3 * _env("AIC_FEEL_XY_MM", 0.5)
+        self._feel_step = _env("AIC_FEEL_STEP_SEC", 0.9)
+        self._feel_tw = _env("AIC_FEEL_TW", 20.0)
+        self._feel = None
         self._ft_last = 0.0
         self._yawfirst = _env("AIC_SEARCH_YAWFIRST_SEC", 0.0)
         self._yaw_period = _env("AIC_SEARCH_YAW_PERIOD_SEC", YAW_PERIOD_SEC)
@@ -163,6 +171,13 @@ class ContactSearchPolicy(QualPolicy):
                     " ".join("%.5f" % v for v in np.concatenate([rel[:3, 3], rel[:3, :3].reshape(-1)]))))
         except Exception as e:
             self.get_logger().info(f"FTLOG failed: {e}")
+
+    def _side_load(self, get_observation):
+        try:
+            w = get_observation().wrist_wrench.wrench
+            return math.hypot(w.force.x, w.force.y) + self._feel_tw * math.hypot(w.torque.x, w.torque.y)
+        except Exception:
+            return None
 
     def _force(self, get_observation):
         try:
@@ -276,6 +291,58 @@ class ContactSearchPolicy(QualPolicy):
                             offset = [center[0] - (rx - lx), center[1] - (ry - ly)]
                         else:
                             offset = list(center)
+                    elif mode == "feel":
+                        r = 0.0
+                        q = p.rotation
+                        hd = math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.y * q.y + q.z * q.z))
+                        fs = self._feel
+                        if fs is None:
+                            fs = self._feel = {"v": [0.0, 0.0, 0.0, 0.0], "i": 0, "ph": 0, "t0": used, "acc": [], "res": {},
+                                               "st": [self._feel_tilt, self._feel_tilt, self._feel_xy, self._feel_xy], "cyc": 0}
+                        # phase 0: base setting, 1: +, 2: -  (per coordinate)
+                        cand = list(fs["v"])
+                        if fs["ph"] == 1:
+                            cand[fs["i"]] += fs["st"][fs["i"]]
+                        elif fs["ph"] == 2:
+                            cand[fs["i"]] -= fs["st"][fs["i"]]
+                        lim = [math.radians(3.0)] * 2 + [3e-3] * 2
+                        cand = [max(-l, min(l, c)) for c, l in zip(cand, lim)]
+                        el = used - fs["t0"]
+                        if el > 0.6 * self._feel_step:
+                            j = self._side_load(get_observation)
+                            if j is not None:
+                                fs["acc"].append(j)
+                        if el >= self._feel_step:
+                            fs["res"][fs["ph"]] = (sum(fs["acc"]) / len(fs["acc"]) if fs["acc"] else float("inf"), cand)
+                            fs["acc"], fs["t0"] = [], used
+                            if fs["ph"] < 2:
+                                fs["ph"] += 1
+                            else:
+                                best = min(fs["res"].values(), key=lambda x: x[0])
+                                fs["v"] = list(best[1])
+                                fs["res"], fs["ph"] = {}, 0
+                                fs["i"] = (fs["i"] + 1) % 4
+                                if fs["i"] == 0:
+                                    fs["cyc"] += 1
+                                    fs["st"] = [x * 0.75 for x in fs["st"]]
+                                    self.get_logger().info(
+                                        f"feel: cycle {fs['cyc']} tilt ({math.degrees(fs['v'][0]):+.2f}, {math.degrees(fs['v'][1]):+.2f}) deg "
+                                        f"xy ({fs['v'][2] * 1e3:+.2f}, {fs['v'][3] * 1e3:+.2f}) mm J {best[0]:.2f}")
+                        a, b = cand[0], cand[1]
+                        ax, ay = a * math.cos(hd) - b * math.sin(hd), a * math.sin(hd) + b * math.cos(hd)
+                        th = math.hypot(ax, ay)
+                        lat = [cand[2] * math.cos(hd) - cand[3] * math.sin(hd), cand[2] * math.sin(hd) + cand[3] * math.cos(hd)]
+                        offset = [center[0] + lat[0], center[1] + lat[1]]
+                        if th > 1e-9:
+                            ux, uy = ax / th, ay / th
+                            tilt_q = [math.cos(th / 2), math.sin(th / 2) * ux, math.sin(th / 2) * uy, 0.0]
+                            lx, ly, lz = (tip.translation.x - g.translation.x, tip.translation.y - g.translation.y,
+                                          tip.translation.z - g.translation.z)
+                            c, sn = math.cos(th), math.sin(th)
+                            dot = ux * lx + uy * ly
+                            rx = lx * c + (uy * lz) * sn + ux * dot * (1 - c)
+                            ry = ly * c - (ux * lz) * sn + uy * dot * (1 - c)
+                            offset = [offset[0] - (rx - lx), offset[1] - (ry - ly)]
                     elif mode == "dither":
                         r = 0.0
                         offset = list(center)
@@ -356,6 +423,7 @@ class ContactSearchPolicy(QualPolicy):
                         self.get_logger().info(f"search: blocked at tip height {height * 1e3:.1f} mm")
                         self._on_blocked(frames)
                         searching = searched = True
+                        self._feel = None
                         blocked_z = g.translation.z
                         center, theta = list(offset), 0.0
                         z_offset = height - self._press

@@ -1,0 +1,4 @@
+# name | config dir | ground_truth | policy | extra env
+# SC: back off only above 19 N (scoring penalises > 20 N for > 1 s), press 18 mm; spiral search and feel (rocking) search.
+force19_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_PRESS_MM_SC=18 AIC_SEARCH_FORCE_LIMIT_N_SC=19 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+force19feel_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=feel AIC_SEARCH_BUDGET_SEC_SC=70 AIC_SEARCH_PRESS_MM_SC=18 AIC_SEARCH_FORCE_LIMIT_N_SC=19 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

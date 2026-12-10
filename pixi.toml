@@ -35,6 +35,9 @@ ros-kilted-std-msgs = "*"                                                       
 ros-kilted-std-srvs = "*"
 ros-kilted-tf2-ros-py = "*"
 setuptools = ">=71.0.0,<81.0.0"                                                        # required by lerobot==0.4.3
+ultralytics = ">=8.4.49,<9"
+ros-kilted-cv-bridge = ">=4.1.0,<5"
+colcon-common-extensions = ">=0.3.0,<0.4"
 
 [pypi-dependencies]
 huggingface-hub = { version = "~=1.7" }

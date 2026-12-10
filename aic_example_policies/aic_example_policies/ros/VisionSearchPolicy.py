@@ -33,7 +33,7 @@ from aic_example_policies.ros.ContactSearchPolicy import ContactSearchPolicy
 
 CAMERA = "center_camera/optical"
 TCP = "gripper/tcp"
-FREEZE_HEIGHT = 0.05  # m, tip above port link origin
+FREEZE_HEIGHT = 1e-3 * float(os.environ.get("AIC_FREEZE_MM", "50"))  # m, tip above port link origin
 MIN_FRAMES_BEFORE_MOVING = 1.0  # s, stand still and look first
 MAX_LOOK_SEC = 20.0
 # No port seen after SCAN_AFTER_SEC: slide the gripper sideways (base y, +12 then -12 cm, 3 cm/s) to look at the rest of

@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# SC contact search = feedback rocking: hill climb of tool tilt (port x/y) and lateral tip offset on the side load |f_xy| + 20 |torque_xy|.
+# GT on only for the debug log of the plug tilt at the block (the policy does not use it).
+feel_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_SEARCH_MODE_SC=feel AIC_SEARCH_BUDGET_SEC_SC=70 AIC_VISION_DEBUG_GT=1 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+feel_big_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_SEARCH_MODE_SC=feel AIC_SEARCH_BUDGET_SEC_SC=70 AIC_FEEL_TILT_DEG=1.0 AIC_FEEL_XY_MM=0.8 AIC_FEEL_STEP_SEC=1.2 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt

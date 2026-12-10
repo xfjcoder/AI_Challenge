@@ -1,0 +1,4 @@
+# name | config dir | ground_truth | policy | extra env
+# Keep measuring (center + side cameras) while descending: freeze the port/tip estimate at 30 mm / 20 mm tip height instead of 50 mm.
+freeze30_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_FREEZE_MM=30 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
+freeze20_b | datasets/configs_single_b | false | VisionSearchPolicy | AIC_FREEZE_MM=20 AIC_STEREO_WEIGHTS=/home/cstu/AI_Challenge/aic_example_policies/aic_example_policies/ros/port_pose_side.pt
