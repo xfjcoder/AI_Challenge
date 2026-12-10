@@ -9,7 +9,53 @@ The **AI for Industry Challenge** is an open competition for developers and robo
 
 This repository contains the official toolkit to help participants start developing their solutions. For registration details, official rules, and FAQs, please visit the [AI for Industry Challenge event page](https://www.intrinsic.ai/events/ai-for-industry-challenge).
 
-**Our solution (ground-truth-free vision policy, results and experiments): see [SOLUTION.md](./SOLUTION.md).**
+## Our solution: ground-truth-free vision policy
+
+`VisionSearchPolicy` inserts SFP and SC cables using only cameras, robot TF and the wrist force sensor (no ground truth).
+Method, results and every approach we tried: [SOLUTION.md](./SOLUTION.md).
+
+### Run the evaluation locally (submission image)
+
+```bash
+# on the host, from the repo root (weights *.pt must exist in aic_example_policies/aic_example_policies/ros/)
+docker compose -f docker/docker-compose.yaml build model
+docker compose -f docker/docker-compose.yaml up                  # eval + model, ground_truth:=false
+docker compose -f docker/docker-compose.nogpu.yaml up            # same without an NVIDIA GPU
+```
+The score is printed by the eval container and saved to `~/aic_results/scoring.yaml`. Image: `docker/vision_search/Dockerfile`
+(policy `aic_example_policies.ros.VisionSearchPolicy`, defaults only).
+
+### Run three trials in Gazebo, with and without ground truth
+
+`configs/example_three_trials.yaml` has three trials (SFP, SFP, SC). Start the sim in the `aic_eval` container, then the policy on the host:
+
+```bash
+# 1) in the aic_eval container: sim with the Gazebo window. Change ground_truth:= between the two runs.
+/entrypoint.sh ground_truth:=true gazebo_gui:=true start_aic_engine:=true \
+    aic_engine_config_file:=$PWD/configs/example_three_trials.yaml model_discovery_timeout_seconds:=300
+
+# 2a) host, WITH ground truth (teacher: reads the true port and plug poses; needs ground_truth:=true)
+cd ~/ws_aic/src/aic && pixi run ros2 run aic_model aic_model --ros-args -p use_sim_time:=true \
+    -p policy:=aic_example_policies.ros.ContactSearchPolicy
+
+# 2b) host, WITHOUT ground truth (the submitted policy; start the sim with ground_truth:=false)
+cd ~/ws_aic/src/aic && pixi run ros2 run aic_model aic_model --ros-args -p use_sim_time:=true \
+    -p policy:=aic_example_policies.ros.VisionSearchPolicy
+```
+Copy the policy files into the `aic` workspace first (`tools/overnight.sh` does this) and run `pixi reinstall`.
+For batches of configs use the daemons: `tools/sim_daemon.sh` (container) and `tools/host_daemon.sh` (host) run the queue files in `tools/dispatch/`.
+
+Result of this config (set b, cfg 5), same three trials:
+
+| Run | Trial 1 SFP | Trial 2 SFP | Trial 3 SC | Total |
+|---|---|---|---|---|
+| With ground truth (`ContactSearchPolicy`) | 75 | 75 | 75 | 279.6 |
+| Without ground truth (`VisionSearchPolicy`) | 75 | 75 | 40 (partial) | 238.6 |
+
+Center camera during the three trials (rows: SFP, SFP, SC; columns: start, middle, end; recorded with ground truth on, run `collect_v3a` cfg 3):
+
+![three trials](docs/media/trials_center_camera.jpg)
+
 
 ---
 
