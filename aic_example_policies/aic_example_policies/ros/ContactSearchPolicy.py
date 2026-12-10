@@ -121,6 +121,14 @@ class ContactSearchPolicy(QualPolicy):
         self._feel_step = _env("AIC_FEEL_STEP_SEC", 0.9)
         self._feel_tw = _env("AIC_FEEL_TW", 20.0)
         self._feel = None
+        # AIC_SEARCH_MODE=square (experiment): land AIC_SQUARE_MM beside the port mouth (direction AIC_SQUARE_DIR_DEG from the
+        # port x axis) on the flat housing face, press with a soft wrist (AIC_SQUARE_KROT) for AIC_SQUARE_HOLD_SEC so the plug
+        # squares itself, log the true plug tilt (needs AIC_VISION_DEBUG_GT=1), then hold that tool orientation and slide to the mouth.
+        self._sq_mm = 1e-3 * _env("AIC_SQUARE_MM", 5.0)
+        self._sq_dir = math.radians(_env("AIC_SQUARE_DIR_DEG", 0.0))
+        self._sq_krot = _env("AIC_SQUARE_KROT", 5.0)
+        self._sq_hold = _env("AIC_SQUARE_HOLD_SEC", 3.0)
+        self._sq_speed = 1e-3 * _env("AIC_SQUARE_SPEED_MMS", 1.0)
         self._ft_last = 0.0
         self._yawfirst = _env("AIC_SEARCH_YAWFIRST_SEC", 0.0)
         self._yaw_period = _env("AIC_SEARCH_YAW_PERIOD_SEC", YAW_PERIOD_SEC)
@@ -231,6 +239,8 @@ class ContactSearchPolicy(QualPolicy):
         theta, used, blocked_z, last = 0.0, 0.0, 0.0, self._now()
         center = [0.0, 0.0]
         offset = [0.0, 0.0]
+        sq_on = mode == "square"
+        sq_q, sq_logged = None, set()
         force0 = self._force(get_observation)
         try:
             while z_offset > Z_END:
@@ -246,8 +256,12 @@ class ContactSearchPolicy(QualPolicy):
                 height = tip.translation.z - p.translation.z
                 saved = (self._tip_x_error_integrator, self._tip_y_error_integrator)
                 pose, _, _ = self.calc_gripper_pose(p, tip, g, z_offset)
-                if searched:
+                if searched or sq_on:
                     self._tip_x_error_integrator, self._tip_y_error_integrator = saved
+                if sq_on and not searching and not searched:
+                    q = p.rotation
+                    hd = math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.y * q.y + q.z * q.z)) + self._sq_dir
+                    offset = [self._sq_mm * math.cos(hd), self._sq_mm * math.sin(hd)]
 
                 force = self._force(get_observation)
                 load = math.dist(force, force0) if force and force0 else 0.0
@@ -291,6 +305,25 @@ class ContactSearchPolicy(QualPolicy):
                             offset = [center[0] - (rx - lx), center[1] - (ry - ly)]
                         else:
                             offset = list(center)
+                    elif mode == "square":
+                        r = 0.0
+                        if used < self._sq_hold:
+                            offset = list(center)
+                            for tl in (0.2, 1.0, 2.0, self._sq_hold - 0.2):
+                                if used >= tl and tl not in sq_logged:
+                                    sq_logged.add(tl)
+                                    self.get_logger().info(f"square: hold {used:.1f} s")
+                                    self._on_blocked(frames)
+                        else:
+                            if sq_q is None:
+                                sq_q = [g.rotation.w, g.rotation.x, g.rotation.y, g.rotation.z]
+                                self.get_logger().info("square: orientation locked, sliding to the mouth")
+                            s_ = min(1.0, (used - self._sq_hold) * self._sq_speed / max(math.hypot(*center), 1e-6))
+                            offset = [center[0] * (1 - s_), center[1] * (1 - s_)]
+                            if s_ >= 1.0 and "end" not in sq_logged:
+                                sq_logged.add("end")
+                                self.get_logger().info("square: at the mouth")
+                                self._on_blocked(frames)
                     elif mode == "feel":
                         r = 0.0
                         q = p.rotation
@@ -388,10 +421,14 @@ class ContactSearchPolicy(QualPolicy):
                     q = pose.orientation
                     w, x, y, z = quaternion_multiply(tilt_q, [q.w, q.x, q.y, q.z])
                     pose.orientation = Quaternion(w=float(w), x=float(x), y=float(y), z=float(z))
+                if sq_q is not None and searching and mode == "square":
+                    pose.orientation = Quaternion(w=float(sq_q[0]), x=float(sq_q[1]), y=float(sq_q[2]), z=float(sq_q[3]))
                 stiffness = list(STIFF_DESCENT)
                 if searching:
                     stiffness[0] = stiffness[1] = self._kxy
                     stiffness[3] = stiffness[4] = self._krot
+                    if mode == "square" and sq_q is None:
+                        stiffness[3] = stiffness[4] = self._sq_krot
                 self.set_pose_target(move_robot, pose, stiffness=stiffness)
 
                 if self._ft_log and height < 0.03 and now - self._ft_last > 0.1:

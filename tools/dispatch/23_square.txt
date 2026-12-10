@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# SC: land beside the port mouth on the housing face, press with a soft wrist (krot 5) for 3 s, log the true plug tilt
+# (does it square to ~0 deg?), then lock the tool orientation and slide to the mouth. GT only for the debug log.
+square_x5_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_SEARCH_MODE_SC=square AIC_SQUARE_MM=5 AIC_SQUARE_DIR_DEG=0 AIC_VISION_DEBUG_GT=1
+square_y5_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_SEARCH_MODE_SC=square AIC_SQUARE_MM=5 AIC_SQUARE_DIR_DEG=90 AIC_VISION_DEBUG_GT=1
