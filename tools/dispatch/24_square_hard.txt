@@ -1,0 +1,5 @@
+# name | config dir | ground_truth | policy | extra env
+# SC touch-and-square with a harder press: deeper press target (20 mm; 40 ended the descent at once because the SC mouth is only ~15 mm above the floor) and force limit 18 N (scoring penalty is > 20 N for > 1 s).
+# Does the true plug tilt now go toward 0 during the hold? GT only for the debug log.
+sqhard_soft_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_SEARCH_MODE_SC=square AIC_SQUARE_MM=5 AIC_SQUARE_DIR_DEG=0 AIC_SQUARE_HOLD_SEC=4 AIC_SEARCH_PRESS_MM_SC=20 AIC_SEARCH_FORCE_LIMIT_N_SC=18 AIC_SQUARE_KROT=5 AIC_VISION_DEBUG_GT=1
+sqhard_stiff_b | datasets/configs_single_b | true | VisionSearchPolicy | AIC_SEARCH_MODE_SC=square AIC_SQUARE_MM=5 AIC_SQUARE_DIR_DEG=0 AIC_SQUARE_HOLD_SEC=4 AIC_SEARCH_PRESS_MM_SC=20 AIC_SEARCH_FORCE_LIMIT_N_SC=18 AIC_SQUARE_KROT=40 AIC_VISION_DEBUG_GT=1
