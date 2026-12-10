@@ -12,7 +12,7 @@ This repository contains the official toolkit to help participants start develop
 ## Our solution: ground-truth-free vision policy
 
 `VisionSearchPolicy` inserts SFP and SC cables using only cameras, robot TF and the wrist force sensor (no ground truth).
-Method, results and every approach we tried: [SOLUTION.md](./SOLUTION.md).
+Method, results and every approach we tried: [SOLUTION.md](./SOLUTION.md). Step-by-step demo: [DEMO.md](./DEMO.md).
 
 ### Run the evaluation locally (submission image)
 
